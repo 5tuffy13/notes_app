@@ -16,14 +16,16 @@ const VALID_TAGS = new Set(TAGS.map((t) => t.value));
  * @returns {{ valid: boolean, errors: Record<string, string>, sanitized: object }}
  */
 export function validateNote(input = {}) {
+  const safeInput =
+    input && typeof input === 'object' && !Array.isArray(input) ? input : {};
   const errors = {};
 
-  const title = typeof input.title === 'string' ? input.title.trim() : '';
-  const content = typeof input.content === 'string' ? input.content.trim() : '';
-  const category = typeof input.category === 'string' ? input.category : '';
+  const title = typeof safeInput.title === 'string' ? safeInput.title.trim() : '';
+  const content = typeof safeInput.content === 'string' ? safeInput.content.trim() : '';
+  const category = typeof safeInput.category === 'string' ? safeInput.category : '';
   const priority =
-    typeof input.priority === 'string' && VALID_PRIORITIES.has(input.priority)
-      ? input.priority
+    typeof safeInput.priority === 'string' && VALID_PRIORITIES.has(safeInput.priority)
+      ? safeInput.priority
       : 'medium';
 
   if (!title) {
@@ -42,7 +44,7 @@ export function validateNote(input = {}) {
     errors.category = 'Выберите категорию';
   }
 
-  const rawTags = Array.isArray(input.tags) ? input.tags : [];
+  const rawTags = Array.isArray(safeInput.tags) ? safeInput.tags : [];
   const tags = [...new Set(rawTags.filter((tag) => VALID_TAGS.has(tag)))];
 
   return {
@@ -54,7 +56,7 @@ export function validateNote(input = {}) {
       category,
       priority,
       tags,
-      pinned: Boolean(input.pinned),
+      pinned: Boolean(safeInput.pinned),
     },
   };
 }
