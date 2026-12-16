@@ -14,6 +14,14 @@ const props = defineProps({
     type: Object,
     default: null,
   },
+  submitting: {
+    type: Boolean,
+    default: false,
+  },
+  serverErrors: {
+    type: Object,
+    default: null,
+  },
 });
 
 const emit = defineEmits(['submit', 'cancel']);
@@ -66,6 +74,18 @@ watch(
     populateForm(nextNote);
   },
   { immediate: true }
+);
+
+watch(
+  () => props.serverErrors,
+  (nextErrors) => {
+    if (!nextErrors) {
+      return;
+    }
+    errors.title = nextErrors.title || '';
+    errors.content = nextErrors.content || '';
+    errors.category = nextErrors.category || '';
+  }
 );
 
 function handleSubmit() {
@@ -241,11 +261,17 @@ function handleSubmit() {
           <button
             type="button"
             class="btn btn-outline-secondary"
+            :disabled="submitting"
             @click="$emit('cancel')"
           >
             Отмена
           </button>
-          <button type="submit" class="btn btn-primary">
+          <button type="submit" class="btn btn-primary" :disabled="submitting">
+            <span
+              v-if="submitting"
+              class="spinner-border spinner-border-sm me-1"
+              aria-hidden="true"
+            ></span>
             {{ isEditMode ? 'Сохранить изменения' : 'Сохранить' }}
           </button>
         </div>

@@ -6,7 +6,19 @@ import NotesList from './components/NotesList.vue';
 import { useNotes } from './composables/useNotes.js';
 import { filterAndSortNotes } from './utils/filterAndSortNotes.js';
 
-const { notes, counts, addNote, updateNote, deleteNote, toggleArchive, togglePin } = useNotes();
+const {
+  notes,
+  counts,
+  loading,
+  error,
+  storageMode,
+  clearError,
+  addNote,
+  updateNote,
+  deleteNote,
+  toggleArchive,
+  togglePin,
+} = useNotes();
 
 const filters = reactive({
   search: '',
@@ -17,44 +29,75 @@ const filters = reactive({
 
 const isFormOpen = ref(false);
 const editingNote = ref(null);
+const isSubmitting = ref(false);
+const formServerErrors = ref(null);
 
 const filteredNotes = computed(() => filterAndSortNotes(notes.value, filters));
 
 function openCreateForm() {
   editingNote.value = null;
+  formServerErrors.value = null;
   isFormOpen.value = true;
 }
 
 function openEditForm(note) {
   editingNote.value = note;
+  formServerErrors.value = null;
   isFormOpen.value = true;
 }
 
 function closeForm() {
   isFormOpen.value = false;
   editingNote.value = null;
+  formServerErrors.value = null;
+}
+
+function resolveMaybePromise(maybePromise, onSettled) {
+  if (maybePromise && typeof maybePromise.then === 'function') {
+    isSubmitting.value = true;
+    return maybePromise
+      .then((result) => {
+        onSettled(result);
+        return result;
+      })
+      .finally(() => {
+        isSubmitting.value = false;
+      });
+  }
+  onSettled(maybePromise);
+  return maybePromise;
 }
 
 function handleFormSubmit(payload) {
-  if (editingNote.value) {
-    const result = updateNote(editingNote.value.id, payload);
-    if (result.ok) {
-      closeForm();
-    }
-    return;
-  }
+  formServerErrors.value = null;
+  const action = editingNote.value
+    ? updateNote(editingNote.value.id, payload)
+    : addNote(payload);
 
-  const result = addNote(payload);
-  if (result.ok) {
-    closeForm();
-  }
+  return resolveMaybePromise(action, (result) => {
+    if (result?.ok) {
+      closeForm();
+    } else if (result?.errors) {
+      formServerErrors.value = { ...result.errors };
+    }
+  });
 }
 
 function handleDelete(id) {
-  deleteNote(id);
-  if (editingNote.value && editingNote.value.id === id) {
+  const result = deleteNote(id);
+  if (result && typeof result.then === 'function') {
+    return result.then((deleted) => {
+      if (deleted && editingNote.value && editingNote.value.id === id) {
+        closeForm();
+      }
+      return deleted;
+    });
+  }
+
+  if (result && editingNote.value && editingNote.value.id === id) {
     closeForm();
   }
+  return result;
 }
 
 function resetFilters() {
@@ -72,7 +115,7 @@ function resetFilters() {
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
           <div>
             <h1 class="h3 mb-1 fw-bold">Заметки</h1>
-            <div class="d-flex flex-wrap gap-2 small text-body-secondary">
+            <div class="d-flex flex-wrap align-items-center gap-2 small text-body-secondary">
               <span class="badge text-bg-light border text-dark">
                 Всего: {{ counts.total }}
               </span>
@@ -84,6 +127,21 @@ function resetFilters() {
               </span>
               <span class="badge text-bg-light border text-dark">
                 Закреплённых: {{ counts.pinned }}
+              </span>
+              <span
+                class="badge"
+                :class="storageMode === 'remote' ? 'text-bg-primary' : 'text-bg-secondary'"
+                data-testid="storage-mode-badge"
+              >
+                {{ storageMode === 'remote' ? 'Сервер' : 'Локально' }}
+              </span>
+              <span
+                v-if="loading"
+                class="badge text-bg-info d-inline-flex align-items-center gap-1"
+                role="status"
+              >
+                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                <span>Загрузка...</span>
               </span>
             </div>
           </div>
@@ -100,6 +158,20 @@ function resetFilters() {
     </header>
 
     <main class="container py-4 flex-grow-1">
+      <div
+        v-if="error"
+        class="alert alert-danger alert-dismissible fade show mb-4"
+        role="alert"
+      >
+        <span>{{ error }}</span>
+        <button
+          type="button"
+          class="btn-close"
+          aria-label="Закрыть уведомление об ошибке"
+          @click="clearError"
+        ></button>
+      </div>
+
       <div class="row g-4 align-items-start">
         <div class="col-12 col-lg-4">
           <NoteFilters
@@ -115,6 +187,8 @@ function resetFilters() {
           <NoteForm
             v-if="isFormOpen"
             :note="editingNote"
+            :submitting="isSubmitting"
+            :server-errors="formServerErrors"
             @submit="handleFormSubmit"
             @cancel="closeForm"
           />
@@ -122,6 +196,7 @@ function resetFilters() {
           <NotesList
             :notes="filteredNotes"
             :total-count="counts.total"
+            :loading="loading"
             @edit="openEditForm"
             @toggle-archive="toggleArchive"
             @toggle-pin="togglePin"

@@ -10,6 +10,10 @@ defineProps({
     type: Number,
     required: true,
   },
+  loading: {
+    type: Boolean,
+    default: false,
+  },
 });
 
 defineEmits(['edit', 'toggle-archive', 'toggle-pin', 'delete']);
@@ -18,7 +22,18 @@ defineEmits(['edit', 'toggle-archive', 'toggle-pin', 'delete']);
 <template>
   <section aria-label="Список заметок">
     <div
-      v-if="totalCount === 0"
+      v-if="loading && totalCount === 0"
+      class="card shadow-sm text-center py-5 px-3"
+      role="status"
+    >
+      <div class="card-body">
+        <div class="spinner-border text-primary mb-3" aria-hidden="true"></div>
+        <p class="h5 text-body-secondary mb-0">Загрузка заметок...</p>
+      </div>
+    </div>
+
+    <div
+      v-else-if="totalCount === 0"
       class="card shadow-sm text-center py-5 px-3"
     >
       <div class="card-body">
